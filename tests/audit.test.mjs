@@ -31,3 +31,16 @@ test("a raw px value fails in strict mode", (t) => {
 test("a missing app folder exits with 2", (t) => {
   assert.strictEqual(run(t, ".a {}", "nope").code, 2);
 });
+
+test("named colors are hardcoded values", (t) => {
+  assert.deepStrictEqual(run(t, ".a { color: red; background: white; }"), { code: 1, count: 2 });
+  assert.deepStrictEqual(run(t, ".a { border: 1px solid rebeccapurple; }"), { code: 1, count: 1 });
+});
+
+test("transparent, currentColor and inherit are not named colors", (t) => {
+  assert.deepStrictEqual(run(t, ".a { color: transparent; background: currentColor; border-color: inherit; }"), { code: 0, count: 0 });
+});
+
+test("color words outside color properties are ignored", (t) => {
+  assert.deepStrictEqual(run(t, ".a { animation-name: red; background: url(red.png); }"), { code: 0, count: 0 });
+});
