@@ -209,6 +209,7 @@ const stripVars = (v) => { let s = v, p; do { p = s; s = s.replace(/var\(--[\w-]
 function rawKinds(prop, value) {
   const v = stripVars(value), out = [];
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)px\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
+  for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)rem\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) out.push(m[0]);
   for (const m of v.matchAll(/\b(oklch|oklab|rgba?|hsla?|hwb|lab|lch)\(\s*(?!from)[\d.]/g)) out.push(m[1] + "()");
   for (const m of v.matchAll(/(?<![\w-])color\(\s*(?!from\b)[a-z]/g)) out.push("color()");
@@ -263,7 +264,8 @@ for (const [file, p] of Object.entries(parsed)) {
   }
 }
 const hairline = raw.filter((r) => r.kind === "1px" && /border|outline|inset|shadow/.test(r.prop));
-const rawReal = raw.filter((r) => !hairline.includes(r));
+const rawRem = raw.filter((r) => /^-?\d*\.?\d+rem$/.test(r.kind));
+const rawReal = raw.filter((r) => !hairline.includes(r) && !rawRem.includes(r));
 
 // --- Tokens defined in several places or outside token files.
 const modeKey = (sel) => (/dark/.test(sel) ? "dark" : (sel.match(/\[data-[\w-]*theme[\w-]*=["']?([\w-]+)|\.theme-([\w-]+)/) || []).slice(1).find(Boolean) || "light/base");
@@ -756,6 +758,7 @@ const rows = [
   ["Hardcoded values outside tokens (DS + app)", rawReal.length, sev(rawReal.length, "blocking")],
   ["  of which colors", rawReal.filter((r) => /#|\(\)/.test(r.kind)).length, ""],
   ["1px borders (tolerated, move to a token)", hairline.length, "minor"],
+  ["rem values outside tokens", rawRem.length, sev(rawRem.length, "review")],
   ["Tokens redefined in 2 files with different values", dupTokens.length, sev(dupTokens.length, "blocking")],
   ["Themes missing base tokens (broken if the theme replaces the base)", args.themes.length ? themeGaps.length : "n/a", themeGaps.length ? "review" : "ok"],
   ["Tokens defined outside token files", args.tokens.length ? outsideTokens.length : "n/a", outsideTokens.length ? "debt" : "ok"],
@@ -829,6 +832,7 @@ if (rawReal.length) {
   li("other: " + scale(/weight|line-height|letter|z-index|transition|animation/).map(([k, n]) => `${k}:${n}`).join(" "));
   h(`Examples (first ${Math.min(args.max, rawReal.length)})`); for (const r of top(rawReal)) li(`${rel(r.file)}:${r.line}  ${args.built ? r.sel.slice(0, 60) + "  " : ""}${r.prop}  ${r.kind}`);
 }
+if (rawRem.length) { h(`rem values outside tokens (first ${Math.min(args.max, rawRem.length)})`); for (const r of top(rawRem)) li(`${rel(r.file)}:${r.line}  ${args.built ? r.sel.slice(0, 60) + "  " : ""}${r.prop}  ${r.kind}`); }
 if (breakpoints.size) { h("Breakpoints (px, min N+1 counted with N; names = SCSS mixins)"); li([...breakpoints.entries()].sort((a, b) => (isNaN(a[0]) - isNaN(b[0])) || a[0] - b[0] || String(a[0]).localeCompare(b[0])).map(([k, n]) => `${k} x${n}`).join(" · ")); }
 if (tokenScales.length) {
   h("Token scales (distinct values per family; tokens can exist and still drift)");

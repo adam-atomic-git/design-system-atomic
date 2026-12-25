@@ -50,6 +50,23 @@ test("1PX borders count under 1px borders and 0PX is ignored", (t) => {
   assert.deepStrictEqual(run(t, ".a { margin: 0PX; padding: 0Px; }"), { code: 0, count: 0 });
 });
 
+test("rem values outside tokens are reported as review without failing strict mode", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tokens.css"), ":root { --ink: #111; --gap: 1rem; }\n.tok { margin: 2rem; }\n");
+  fs.writeFileSync(
+    path.join(dir, "src", "page.css"),
+    "@media (min-width: 48rem) { .card { margin: 0.5rem; padding: 1.5rem; gap: var(--gap, 1rem); border-width: 0rem; } }\n",
+  );
+  const r = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /\b0\s+Hardcoded values outside tokens/);
+  assert.match(r.stdout, /\b2\s+rem values outside tokens\s+\[review\]/);
+  assert.match(r.stdout, /margin\s+0\.5rem/);
+  assert.match(r.stdout, /padding\s+1\.5rem/);
+});
+
 test("a missing app folder exits with 2", (t) => {
   assert.strictEqual(run(t, ".a {}", "nope").code, 2);
 });
