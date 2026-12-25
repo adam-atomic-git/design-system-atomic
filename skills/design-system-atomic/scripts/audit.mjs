@@ -8,7 +8,7 @@
 //   No config and no paths: guessed from shadcn's components.json when present.
 // --tokens : files where raw values are allowed (token definitions, Tailwind @theme). App code: a theme folder works too.
 // --ds     : DS files or folders (component CSS, shadcn components/ui). Not audited as screens.
-// --app    : screens (files or folders). Reads .css, .pcss, .scss, .tsx, .jsx, .ts, .js, .md, .mdx, .vue, .svelte, .astro, .html,
+// --app    : screens (files or folders). Reads .css, .pcss, .scss, .less, .tsx, .jsx, .ts, .js, .md, .mdx, .vue, .svelte, .astro, .html,
 //            and app code: .swift, .kt, .xaml, .dart (hardcoded values per family: text sizes, radii, spacing, colors,
 //            opacities, shadows; dimensions and line widths for review). App: --tokens DS.swift --app Sources.
 // --themes : alternate theme files (same token names on purpose: brand variants). Not duplicates;
@@ -30,7 +30,7 @@ import path from "node:path";
 const cli = { tokens: [], ds: [], app: [], ignore: [], themes: [] };
 if (process.argv.some((a) => a === "--help" || a === "-h")) {
   // The header comment is the help: one place to keep up to date.
-  const head = fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1).join("\n").match(/^(\/\/.*\n)+/)[0].trimEnd().split("\n").map((l) => l.replace(/^\/\/ ?/, ""));
+  const head = fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1).join("\n").match(/^(?:\/\/.*\r?\n)+/)[0].trimEnd().split("\n").map((l) => l.replace(/^\/\/ ?/, ""));
   console.log(head.join("\n")); process.exit(0);
 }
 const args = { tokens: [], ds: [], app: [], ignore: [], themes: [], md: false, max: 15, icons: [16, 20], strict: false, tailwind: undefined, config: null, built: false };
@@ -45,11 +45,18 @@ const args = { tokens: [], ds: [], app: [], ignore: [], themes: [], md: false, m
     else if (a === "--max" || a === "--icons" || a === "--config") k = a.slice(2);
     else if (["--tokens", "--ds", "--app", "--ignore", "--themes"].includes(a)) k = a.slice(2);
     else if (a.startsWith("--")) { console.error(`Unknown option: ${a}. See --help.`); process.exit(2); }
-    else if (k === "max") { args.max = +a; k = null; }
-    else if (k === "icons") { args.icons = a.split(",").map(Number); k = null; }
+    else if (k === "max") {
+      if (!/^[0-9]+$/.test(a)) { console.error(`Invalid value for --max: ${a}. Use a whole number >= 0. See --help.`); process.exit(2); }
+      args.max = +a; k = null;
+    }
+    else if (k === "icons") {
+      if (!a.split(",").every((n) => /^[0-9]+$/.test(n) && +n > 0)) { console.error(`Invalid value for --icons: ${a}. Use comma-separated whole numbers > 0. See --help.`); process.exit(2); }
+      args.icons = a.split(",").map(Number); k = null;
+    }
     else if (k === "config") { args.config = path.resolve(a); k = null; }
     else if (k && Array.isArray(cli[k])) cli[k].push(path.resolve(a));
   }
+  if (k === "max" || k === "icons") { console.error(`Missing value for --${k}. See --help.`); process.exit(2); }
 }
 let source = "command line";
 const cfgPath = args.config || (fs.existsSync("ds.config.json") ? path.resolve("ds.config.json") : null);
@@ -123,7 +130,7 @@ const tokenSet = new Set(args.tokens);
 const dsFiles = [...new Set(args.ds.flatMap((d) => walk(d)))];
 const dsSet = new Set(dsFiles);
 const unesc = (c) => c.replace(/\\(.)/g, "$1"); // .md\:pb-2 -> md:pb-2
-const STYLE = /\.(css|pcss|scss)$/;
+const STYLE = /\.(css|pcss|scss|less)$/;
 const dsCss = dsFiles.filter((f) => STYLE.test(f));
 const appFiles = [...new Set(args.app.flatMap((d) => walk(d)))].filter((f) => !dsSet.has(f));
 const appCss = appFiles.filter((f) => STYLE.test(f) && !tokenSet.has(f));
@@ -131,8 +138,8 @@ const appCode = appFiles.filter((f) => CODE.test(f) && !tokenSet.has(f)); // a t
 const rel = (f) => path.relative(process.cwd(), f);
 
 // --- CSS reading: selectors, declarations, @media, with line numbers.
-// SCSS: // comments and #{...} interpolation blanked (same length, lines kept).
-const scssPrep = (t) => t.replace(/(^|[^:\\])\/\/.*$/gm, (m, a) => a + " ".repeat(m.length - a.length)).replace(/#\{[^{}]*\}/g, "§");
+// SCSS / Less: // comments and #{...} / @{...} interpolation blanked (same length, lines kept).
+const scssPrep = (t) => t.replace(/(^|[^:\\])\/\/.*$/gm, (m, a) => a + " ".repeat(m.length - a.length)).replace(/#\{[^{}]*\}|@\{[^{}]*\}/g, "§");
 // Nested rules (SCSS, native CSS nesting): & = parent, else "parent child".
 const nest = (parent, child) => { if (!parent) return child; const P = parent.split(","), C = child.split(","); if (P.length * C.length > 40) return child; return P.flatMap((p) => C.map((c) => (c.includes("&") ? c.replace(/&/g, p.trim()) : p.trim() + " " + c.trim()))).join(", "); };
 function parseCss(text) {
@@ -181,7 +188,7 @@ function sfcStyle(src) {
 
 const sfcFiles = appCode.filter((f) => SFC.test(f));
 const parsed = {};
-for (const f of [...args.tokens, ...dsCss, ...appCss]) if (fs.existsSync(f) && fs.statSync(f).isFile()) { const t = fs.readFileSync(f, "utf8"); parsed[f] = parseCss(/\.scss$/.test(f) ? scssPrep(t) : t); }
+for (const f of [...args.tokens, ...dsCss, ...appCss]) if (fs.existsSync(f) && fs.statSync(f).isFile()) { const t = fs.readFileSync(f, "utf8"); parsed[f] = parseCss(/\.(scss|less)$/.test(f) ? scssPrep(t) : t); }
 const sfcStyled = [];
 for (const f of sfcFiles) { const s = sfcStyle(fs.readFileSync(f, "utf8")); if (s) { parsed[f] = parseCss(s); sfcStyled.push(f); } }
 // DS components written as .vue / .svelte / .astro: their <style> is DS CSS.
@@ -206,12 +213,22 @@ if (args.built) {
 
 // --- Raw values (outside token files and token definitions).
 const stripVars = (v) => { let s = v, p; do { p = s; s = s.replace(/var\(--[\w-]+(,[^()]*)?\)/g, "T"); } while (s !== p); return s; };
+// CSS named colors (CSS Color 4). transparent, currentColor and inherit are not values.
+const NAMED_COLORS = new Set("aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen".split(" "));
+// Properties that take a color. animation-name, grid-area and others are left out on purpose.
+const COLOR_PROP = /^(color|background(-color|-image)?|border(-(top|right|bottom|left|inline|block|start|end)(-(start|end))?)?(-color|-image)?|outline(-color)?|column-rule(-color)?|caret-color|accent-color|fill|stroke|text-decoration(-color|-line)?|text-emphasis(-color)?|text-shadow|box-shadow|stop-color|flood-color|lighting-color|scrollbar-color|-webkit-text-fill-color|-webkit-text-stroke(-color)?)$/i;
+const isColorKind = (k) => /#/.test(k) || /[(][)]/.test(k) || NAMED_COLORS.has(k);
 function rawKinds(prop, value) {
   const v = stripVars(value), out = [];
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)px\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) out.push(m[0]);
   for (const m of v.matchAll(/\b(oklch|oklab|rgba?|hsla?|hwb|lab|lch)\(\s*(?!from)[\d.]/g)) out.push(m[1] + "()");
   for (const m of v.matchAll(/(?<![\w-])color\(\s*(?!from\b)[a-z]/g)) out.push("color()");
+  if (COLOR_PROP.test(prop)) {
+    // url(...) and quoted strings hold names, not colors.
+    const names = v.replace(/url[(][^)]*[)]/g, " ").replace(/["'][^"']*["']/g, " ");
+    for (const w of names.split(/[^a-zA-Z]+/)) if (NAMED_COLORS.has(w.toLowerCase())) out.push(w.toLowerCase());
+  }
   if (/^font-weight$/.test(prop) && /^\d+$/.test(v)) out.push("weight " + v);
   if (/^(line-height)$/.test(prop) && /^\d*\.?\d+$/.test(v)) out.push("line-height " + v);
   if (/^(letter-spacing)$/.test(prop) && /em\b/.test(v)) out.push("letter-spacing " + v);
@@ -220,6 +237,7 @@ function rawKinds(prop, value) {
   return out;
 }
 const raw = []; // {file,line,prop,kind}
+const remRaw = []; // rem values outside tokens: review only, never blocking
 const tokenDefs = new Map(); // name -> [{file,sel,value,line}]
 const breakpoints = new Map(); // value -> count
 const mediaWidths = []; // {kind: min|max, px}
@@ -240,6 +258,7 @@ for (const [file, p] of Object.entries(parsed)) {
     if (tokenSet.has(file)) continue; // token files (and a library's built CSS given as tokens) are not audited
     if (/^@font-face/.test(d.at)) continue; // describes a font file (weight 700 = the bold file), not a design value
     if (/!important/.test(d.value)) important.push({ file, line: d.line });
+    for (const tok of stripVars(d.value).split(/[^0-9a-zA-Z.-]+/)) if (/^-?[0-9]*[.]?[0-9]+rem$/i.test(tok) && parseFloat(tok) !== 0) remRaw.push({ file, line: d.line, sel: d.sel, prop: d.prop, kind: tok.toLowerCase() });
     const kinds = rawKinds(d.prop, d.value);
     for (const k of kinds) raw.push({ file, line: d.line, sel: d.sel, prop: d.prop, kind: k });
     if (DESIGN_PROP.test(d.prop)) { if (/var\(--/.test(d.value)) viaToken++; else if (kinds.length) rawOnly++; }
@@ -754,7 +773,8 @@ const coverage = viaToken + rawOnly ? Math.round((100 * viaToken) / (viaToken + 
 const rows = [
   ...(args.built ? [["Design values written through a token (color, size, spacing, radius...)", coverage, ""]] : []),
   ["Hardcoded values outside tokens (DS + app)", rawReal.length, sev(rawReal.length, "blocking")],
-  ["  of which colors", rawReal.filter((r) => /#|\(\)/.test(r.kind)).length, ""],
+  ["  of which colors", rawReal.filter((r) => isColorKind(r.kind)).length, ""],
+  ["rem values outside tokens", remRaw.length, sev(remRaw.length, "review")],
   ["1px borders (tolerated, move to a token)", hairline.length, "minor"],
   ["Tokens redefined in 2 files with different values", dupTokens.length, sev(dupTokens.length, "blocking")],
   ["Themes missing base tokens (broken if the theme replaces the base)", args.themes.length ? themeGaps.length : "n/a", themeGaps.length ? "review" : "ok"],
@@ -825,10 +845,11 @@ if (rawReal.length) {
   li("font sizes px: " + (scale(/^font-size$|^font$/).map(([k, n]) => `${k}:${n}`).join(" ") || "-"));
   li("radii: " + scale(/radius/).map(([k, n]) => `${k}:${n}`).join(" "));
   li("dimensions (width/height/max/min): " + top(scale(/width|height/), 20).map(([k, n]) => `${k}:${n}`).join(" "));
-  li("colors: " + scale(/color|background|fill|stroke|shadow|border|outline/).filter(([k]) => /#|\(\)/.test(k)).map(([k, n]) => `${k}:${n}`).join(" "));
+  li("colors: " + scale(/color|background|fill|stroke|shadow|border|outline/).filter(([k]) => isColorKind(k)).map(([k, n]) => `${k}:${n}`).join(" "));
   li("other: " + scale(/weight|line-height|letter|z-index|transition|animation/).map(([k, n]) => `${k}:${n}`).join(" "));
   h(`Examples (first ${Math.min(args.max, rawReal.length)})`); for (const r of top(rawReal)) li(`${rel(r.file)}:${r.line}  ${args.built ? r.sel.slice(0, 60) + "  " : ""}${r.prop}  ${r.kind}`);
 }
+if (remRaw.length) { h("rem values outside tokens (review)"); for (const r of top(remRaw)) li(`${rel(r.file)}:${r.line}  ${r.prop}  ${r.kind}`); }
 if (breakpoints.size) { h("Breakpoints (px, min N+1 counted with N; names = SCSS mixins)"); li([...breakpoints.entries()].sort((a, b) => (isNaN(a[0]) - isNaN(b[0])) || a[0] - b[0] || String(a[0]).localeCompare(b[0])).map(([k, n]) => `${k} x${n}`).join(" · ")); }
 if (tokenScales.length) {
   h("Token scales (distinct values per family; tokens can exist and still drift)");

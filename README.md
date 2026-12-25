@@ -85,7 +85,7 @@ node skills/design-system-atomic/scripts/audit.mjs --help
 ```
 
 - Paths come from a `ds.config.json`, from shadcn's `components.json`, or from the command line.
-- It reads `.css`, `.pcss`, `.scss`, `.tsx`, `.jsx`, `.ts`, `.js`, `.vue`, `.svelte`, `.astro`, `.html`, `.md` and `.mdx`, plus app code: `.swift`, `.kt`, `.xaml` and `.dart`.
+- It reads `.css`, `.pcss`, `.scss`, `.less`, `.tsx`, `.jsx`, `.ts`, `.js`, `.vue`, `.svelte`, `.astro`, `.html`, `.md` and `.mdx`, plus app code: `.swift`, `.kt`, `.xaml` and `.dart`.
 - With `--built`, it audits a deployed site from its saved pages, without the source.
 
 ## What runs on your computer
