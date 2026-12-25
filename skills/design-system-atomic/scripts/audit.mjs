@@ -139,9 +139,15 @@ function parseCss(text) {
   const src = text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
   const decls = [], medias = [], selectors = [], utilities = [];
   const stack = [];
-  let buf = "", line = 1, bufLine = 1;
+  let buf = "", line = 1, bufLine = 1, quote = "", escaped = false;
   for (const ch of src) {
-    if (ch === "{") {
+    // Inside quotes, { } and ; are text. An unclosed quote ends with its line, as in CSS.
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === quote || ch === "\n") quote = "";
+      buf += ch;
+    } else if (ch === "{") {
       const raw = buf.trim(), parent = stack.filter((s) => !s.startsWith("@")).at(-1);
       const sel = raw.startsWith("@") ? raw : nest(parent, raw);
       stack.push(sel);
@@ -161,6 +167,7 @@ function parseCss(text) {
       buf = ""; bufLine = line;
     } else if (buf || ch.trim()) { // leading blanks skipped: a 700 KB HTML page blanked around its <style> stays linear
       if (!buf) bufLine = line;
+      if (ch === '"' || ch === "'") quote = ch;
       buf += ch;
     }
     if (ch === "\n") line++;
@@ -206,8 +213,10 @@ if (args.built) {
 
 // --- Raw values (outside token files and token definitions).
 const stripVars = (v) => { let s = v, p; do { p = s; s = s.replace(/var\(--[\w-]+(,[^()]*)?\)/g, "T"); } while (s !== p); return s; };
+// A quoted data: URL is an embedded file: the sizes and colors inside it are not the page's.
+const DATA_URL = /url\(\s*(["'])data:(?:\\.|(?!\1)[^\\])*\1\s*\)/gi;
 function rawKinds(prop, value) {
-  const v = stripVars(value), out = [];
+  const v = stripVars(value.replace(DATA_URL, "url()")), out = [];
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)px\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)rem\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) out.push(m[0]);
