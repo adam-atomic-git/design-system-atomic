@@ -528,12 +528,27 @@ const LIB_CLASS = /^(Mui[A-Z-]|chakra-|mantine-|ant-)/;
 const used = new Map(); // class -> [file:line]
 const inlineStyles = [], arbitrary = [], codeColors = [], icons = new Map(); // icons: size -> [file:line]
 const palette = [], sxRaw = [], codePx = [];
-// Blank JS/JSX comments (//, /* */, {/* */}) while preserving strings and line numbers.
-function stripJsComments(src) {
+// Blank JS/JSX comments (//, /* */, {/* */}) while preserving strings, URLs (`://`), and line numbers.
+// In Markdown/MDX files, only blank JSX `{/* ... */}` comments so prose like `src/*` is left alone.
+function stripJsComments(src, mdx = false) {
   let out = "", i = 0;
+  if (mdx) {
+    while (i < src.length) {
+      if (src[i] === "{" && src[i + 1] === "/" && src[i + 2] === "*") {
+        out += "   "; i += 3;
+        while (i < src.length && !(src[i] === "*" && src[i + 1] === "/" && src[i + 2] === "}")) {
+          out += src[i] === "\n" ? "\n" : " "; i++;
+        }
+        if (i < src.length) { out += "   "; i += 3; }
+      } else {
+        out += src[i]; i++;
+      }
+    }
+    return out;
+  }
   while (i < src.length) {
     const c = src[i], n = src[i + 1];
-    if (c === "/" && n === "/") {
+    if (c === "/" && n === "/" && src[i - 1] !== ":") {
       while (i < src.length && src[i] !== "\n") { out += " "; i++; }
     } else if (c === "/" && n === "*") {
       out += "  "; i += 2;
@@ -566,7 +581,7 @@ const pairs = new Map(); // "text-gray-950 dark:text-white" -> count
 for (const file of appCode) {
   const lines = readCode(file).split("\n");
   const isComp = /\.(tsx|jsx|mdx|md|vue|svelte|astro)$/.test(file) || (/\.[jt]s$/.test(file) && /from\s+["'](react|@mui\/|@emotion\/|styled-components|@chakra-ui\/|@mantine\/)/.test(lines.join("\n"))); // React in .js
-  const codeLines = isComp ? stripJsComments(lines.join("\n")).split("\n") : lines;
+  const codeLines = isComp ? stripJsComments(lines.join("\n"), /\.mdx?$/.test(file)).split("\n") : lines;
   const blocks = styleBlocks(lines.join("\n"));
   const styleAt = new Map(blocks.filter((b) => b.kind === "style").map((b) => [b.line, b]));
   let fence = false; // inside a ``` block of an .mdx page (code shown to readers)
