@@ -8,7 +8,7 @@
 //   No config and no paths: guessed from shadcn's components.json when present.
 // --tokens : files where raw values are allowed (token definitions, Tailwind @theme). App code: a theme folder works too.
 // --ds     : DS files or folders (component CSS, shadcn components/ui). Not audited as screens.
-// --app    : screens (files or folders). Reads .css, .pcss, .scss, .tsx, .jsx, .ts, .js, .md, .mdx, .vue, .svelte, .astro, .html,
+// --app    : screens (files or folders). Reads .css, .pcss, .scss, .less, .tsx, .jsx, .ts, .js, .md, .mdx, .vue, .svelte, .astro, .html,
 //            and app code: .swift, .kt, .xaml, .dart (hardcoded values per family: text sizes, radii, spacing, colors,
 //            opacities, shadows; dimensions and line widths for review). App: --tokens DS.swift --app Sources.
 // --themes : alternate theme files (same token names on purpose: brand variants). Not duplicates;
@@ -123,7 +123,7 @@ const tokenSet = new Set(args.tokens);
 const dsFiles = [...new Set(args.ds.flatMap((d) => walk(d)))];
 const dsSet = new Set(dsFiles);
 const unesc = (c) => c.replace(/\\(.)/g, "$1"); // .md\:pb-2 -> md:pb-2
-const STYLE = /\.(css|pcss|scss)$/;
+const STYLE = /\.(css|pcss|scss|less)$/;
 const dsCss = dsFiles.filter((f) => STYLE.test(f));
 const appFiles = [...new Set(args.app.flatMap((d) => walk(d)))].filter((f) => !dsSet.has(f));
 const appCss = appFiles.filter((f) => STYLE.test(f) && !tokenSet.has(f));
@@ -181,7 +181,7 @@ function sfcStyle(src) {
 
 const sfcFiles = appCode.filter((f) => SFC.test(f));
 const parsed = {};
-for (const f of [...args.tokens, ...dsCss, ...appCss]) if (fs.existsSync(f) && fs.statSync(f).isFile()) { const t = fs.readFileSync(f, "utf8"); parsed[f] = parseCss(/\.scss$/.test(f) ? scssPrep(t) : t); }
+for (const f of [...args.tokens, ...dsCss, ...appCss]) if (fs.existsSync(f) && fs.statSync(f).isFile()) { const t = fs.readFileSync(f, "utf8"); parsed[f] = parseCss(/\.(scss|less)$/.test(f) ? scssPrep(t) : t); }
 const sfcStyled = [];
 for (const f of sfcFiles) { const s = sfcStyle(fs.readFileSync(f, "utf8")); if (s) { parsed[f] = parseCss(s); sfcStyled.push(f); } }
 // DS components written as .vue / .svelte / .astro: their <style> is DS CSS.
@@ -343,7 +343,7 @@ const definedIn = new Map(); // class -> [app files defining it]
 for (const f of [...appCss, ...sfcStyled]) for (const c of ownClasses(f)) { if (!definedIn.has(c)) definedIn.set(c, []); definedIn.get(c).push(f); }
 // var(--x) used but --x defined in no given file: theme shipped by a package (node_modules) or a token file left out.
 const codeText = appCode.concat(dsFiles.filter((f) => CODE.test(f))).map(readCode).join("\n");
-const scssText = Object.keys(parsed).filter((f) => /\.scss$/.test(f)).map((f) => fs.readFileSync(f, "utf8")).join("\n"); // maps: (--x: v, ...)
+const scssText = Object.keys(parsed).filter((f) => /\.(scss|less)$/.test(f)).map((f) => fs.readFileSync(f, "utf8")).join("\n"); // maps: (--x: v, ...)
 const definedVars = new Set([...[...scssText.matchAll(/(?:^|[\s(,{;])(--[\w-]+)\s*:/gm)].map((m) => m[1]), ...Object.values(parsed).flatMap((p) => p.decls.filter((d) => d.prop.startsWith("--")).map((d) => d.prop)), ...[...codeText.matchAll(/["'`](--[\w-]+)["'`]|(?:^|[\s{;"'])(--[\w-]+)\s*:/gm)].map((m) => m[1] || m[2])]);
 const undefinedVars = new Map();
 // Set at runtime by a library (Tailwind internals, Radix, Swiper, Framer, Embla, Headless UI): not a missing token.

@@ -74,3 +74,15 @@ test("a .pcss file is scanned", (t) => {
   assert.strictEqual(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /1\s+Hardcoded values outside tokens/);
 });
+
+
+test("a .less file is scanned, // comments and @{name} ignored", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tokens.css"), ":root { --ink: #111; }");
+  fs.writeFileSync(path.join(dir, "src", "page.less"), "// margin: 99px;\n.a { margin: 8px; width: @{w}; }");
+  const r = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /1\s+Hardcoded values outside tokens/);
+});
