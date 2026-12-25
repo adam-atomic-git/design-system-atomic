@@ -212,7 +212,7 @@ function rawKinds(prop, value) {
   if (/^(line-height)$/.test(prop) && /^\d*\.?\d+$/.test(v)) out.push("line-height " + v);
   if (/^(letter-spacing)$/.test(prop) && /em\b/.test(v)) out.push("letter-spacing " + v);
   if (/^z-index$/.test(prop) && /^\d+$/.test(v)) out.push("z-index " + v);
-  for (const m of v.matchAll(/(?<![\w.-])\d+ms\b/g)) out.push(m[0]);
+  for (const m of v.matchAll(/(?<![\w.-])(\d*\.?\d+)m?s\b/g)) if (+m[1] !== 0) out.push(m[0]);
   return out;
 }
 const raw = []; // {file,line,prop,kind}
