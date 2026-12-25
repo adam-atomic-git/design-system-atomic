@@ -100,3 +100,25 @@ test("invalid --max and --icons exit with 2", () => {
     assert.match(r.stderr, new RegExp(`Invalid ${flag}`));
   }
 });
+
+test("braces and semicolons inside quotes are text", (t) => {
+  for (const text of ['"}"', "'}'", '"{"', "'{'", '";"', '"\\""', '"\\\\"']) {
+    assert.deepStrictEqual(run(t, `.a::after { content: ${text}; margin: 8px; }\n.b { padding: 9px; }`), { code: 1, count: 2 }, text);
+  }
+});
+
+test("a quote that is never closed ends with its line", (t) => {
+  assert.deepStrictEqual(run(t, '.a { content: "oops\n; margin: 8px; }\n.b { padding: 9px; }'), { code: 1, count: 2 });
+});
+
+test("line numbers stay right after a quoted brace", (t) => {
+  const { stdout } = runAudit(t, '.a::after {\n  content: "}";\n  margin: 8px;\n}\n.b { padding: 9px; }');
+  assert.match(stdout, /page\.css:3\s+margin\s+8px/);
+  assert.match(stdout, /page\.css:5\s+padding\s+9px/);
+});
+
+test("values inside a quoted data: URL are not reported", (t) => {
+  const svg = `url("data:image/svg+xml;utf8,<svg fill='#fff' width='8px'></svg>")`;
+  assert.deepStrictEqual(run(t, `.a { background: ${svg}; }`), { code: 0, count: 0 });
+  assert.deepStrictEqual(run(t, `.a { background: ${svg} #fff; }`), { code: 1, count: 1 });
+});
