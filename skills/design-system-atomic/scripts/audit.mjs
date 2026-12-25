@@ -215,7 +215,7 @@ function rawKinds(prop, value) {
   for (const m of v.matchAll(/(?<![\w-])color\(\s*(?!from\b)[a-z]/g)) out.push("color()");
   if (/^font-weight$/.test(prop) && /^\d+$/.test(v)) out.push("weight " + v);
   if (/^(line-height)$/.test(prop) && /^\d*\.?\d+$/.test(v)) out.push("line-height " + v);
-  if (/^(letter-spacing)$/.test(prop) && /em\b/.test(v)) out.push("letter-spacing " + v);
+  if (/^(letter-spacing)$/.test(prop) && /(?<![\w.-])-?\d*\.?\d+em\b/i.test(v)) out.push("letter-spacing " + v);
   if (/^z-index$/.test(prop) && /^\d+$/.test(v)) out.push("z-index " + v);
   for (const m of v.matchAll(/(?<![\w.-])\d+ms\b/g)) out.push(m[0]);
   return out;
