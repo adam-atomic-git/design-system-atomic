@@ -522,10 +522,60 @@ const LIB_CLASS = /^(Mui[A-Z-]|chakra-|mantine-|ant-)/;
 const used = new Map(); // class -> [file:line]
 const inlineStyles = [], arbitrary = [], codeColors = [], icons = new Map(); // icons: size -> [file:line]
 const palette = [], sxRaw = [], codePx = [];
+// Blank JS/JSX comments (//, /* */, {/* */}) while preserving strings, URLs (`://`), and line numbers.
+// In Markdown/MDX files, only blank JSX `{/* ... */}` comments so prose like `src/*` is left alone.
+function stripJsComments(src, mdx = false) {
+  let out = "", i = 0;
+  if (mdx) {
+    while (i < src.length) {
+      if (src[i] === "{" && src[i + 1] === "/" && src[i + 2] === "*") {
+        out += "   "; i += 3;
+        while (i < src.length && !(src[i] === "*" && src[i + 1] === "/" && src[i + 2] === "}")) {
+          out += src[i] === "\n" ? "\n" : " "; i++;
+        }
+        if (i < src.length) { out += "   "; i += 3; }
+      } else {
+        out += src[i]; i++;
+      }
+    }
+    return out;
+  }
+  while (i < src.length) {
+    const c = src[i], n = src[i + 1];
+    if (c === "/" && n === "/" && src[i - 1] !== ":") {
+      while (i < src.length && src[i] !== "\n") { out += " "; i++; }
+    } else if (c === "/" && n === "*") {
+      out += "  "; i += 2;
+      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) {
+        out += src[i] === "\n" ? "\n" : " "; i++;
+      }
+      if (i < src.length) { out += "  "; i += 2; }
+    } else if (c === '"' || (c === "'" && !/\w/.test(src[i - 1] || ""))) {
+      const q = c; out += c; i++;
+      while (i < src.length && src[i] !== q && src[i] !== "\n") {
+        if (src[i] === "\\" && i + 1 < src.length) { out += src[i] + src[i + 1]; i += 2; }
+        else { out += src[i]; i++; }
+      }
+      if (i < src.length) { out += src[i]; i++; }
+    } else if (c === "`") {
+      out += c; i++;
+      while (i < src.length && src[i] !== "`") {
+        if (src[i] === "\\" && i + 1 < src.length) { out += src[i] + src[i + 1]; i += 2; }
+        else { out += src[i]; i++; }
+      }
+      if (i < src.length) { out += src[i]; i++; }
+    } else {
+      out += c; i++;
+    }
+  }
+  return out;
+}
+
 const pairs = new Map(); // "text-gray-950 dark:text-white" -> count
 for (const file of appCode) {
   const lines = readCode(file).split("\n");
   const isComp = /\.(tsx|jsx|mdx|md|vue|svelte|astro)$/.test(file) || (/\.[jt]s$/.test(file) && /from\s+["'](react|@mui\/|@emotion\/|styled-components|@chakra-ui\/|@mantine\/)/.test(lines.join("\n"))); // React in .js
+  const codeLines = isComp ? stripJsComments(lines.join("\n"), /\.mdx?$/.test(file)).split("\n") : lines;
   const blocks = styleBlocks(lines.join("\n"));
   const styleAt = new Map(blocks.filter((b) => b.kind === "style").map((b) => [b.line, b]));
   let fence = false; // inside a ``` block of an .mdx page (code shown to readers)
@@ -560,8 +610,9 @@ for (const file of appCode) {
       inlineStyles.push({ at, bad, body: body.trim().slice(0, 90) });
     }
     if (isComp) {
-      for (const m of l.matchAll(/(?<!\b(?:href|to|id|hash|path|link|url|anchor)\s*[=:]\s*\{?\s*)["'`](#[0-9a-fA-F]{3,8}|(?:oklch|oklab|rgba?|hsla?|hwb)\([^)]*\))["'`]/gi)) if (!/\$\{|var\(/.test(m[1]) && /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$|\(/i.test(m[1])) codeColors.push({ at, v: m[1] });
-      for (const m of l.matchAll(/["'`](-?\d*\.?\d+px)["'`]/g)) if (!/^-?0?\.?0+px$/.test(m[1])) codePx.push({ at, v: m[1] });
+      const cl = codeLines[i];
+      for (const m of cl.matchAll(/(?<!\b(?:href|to|id|hash|path|link|url|anchor)\s*[=:]\s*\{?\s*)["'`](#[0-9a-fA-F]{3,8}|(?:oklch|oklab|rgba?|hsla?|hwb)\([^)]*\))["'`]/gi)) if (!/\$\{|var\(/.test(m[1]) && /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$|\(/i.test(m[1])) codeColors.push({ at, v: m[1] });
+      for (const m of cl.matchAll(/["'`](-?\d*\.?\d+px)["'`]/g)) if (!/^-?0?\.?0+px$/.test(m[1])) codePx.push({ at, v: m[1] });
     }
   });
   // sx / styled() objects (MUI, Chakra, Emotion): every line, not only the first.

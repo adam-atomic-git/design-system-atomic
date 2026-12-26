@@ -100,3 +100,67 @@ test("invalid --max and --icons exit with 2", () => {
     assert.match(r.stderr, new RegExp(`Invalid ${flag}`));
   }
 });
+
+test("colors in commented-out component code are ignored while active colors and line numbers stay accurate", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tokens.css"), ":root { --ink: #111; }\n");
+  fs.writeFileSync(
+    path.join(dir, "src", "CommentedOnly.tsx"),
+    [
+      '// const old = "#ff0000";',
+      '{/* <Box color="#ff0000" /> */}',
+      "/*",
+      '  const multi = "#00ff00";',
+      '  const fn = "rgb(1, 2, 3)";',
+      "*/",
+      "{/*",
+      '  <Card bg="#0000ff" />',
+      "*/}",
+      'export const Clean = () => <p>Don\'t use // "#abcdef"</p>;',
+    ].join("\n") + "\n",
+  );
+  const clean = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(clean.status, 0, clean.stdout + clean.stderr);
+  assert.match(clean.stdout, /\b0\s+Colors written in code/);
+
+  fs.writeFileSync(
+    path.join(dir, "src", "Mixed.tsx"),
+    [
+      "/*",
+      '  ignored line 2 "#111111"',
+      '  ignored line 3 "#222222"',
+      "*/",
+      'export const a = "#ff0000"; // brand "#333333"',
+      'export const url = "https://a.com"; export const b = "#00ff00";',
+    ].join("\n") + "\n",
+  );
+  const mixed = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(mixed.status, 1, mixed.stdout + mixed.stderr);
+  assert.match(mixed.stdout, /\b2\s+Colors written in code/);
+  assert.match(mixed.stdout, /src[\\/]Mixed\.tsx:5\s+#ff0000/);
+  assert.match(mixed.stdout, /src[\\/]Mixed\.tsx:6\s+#00ff00/);
+  assert.doesNotMatch(mixed.stdout, /#111111|#222222|#333333/);
+
+  // Plain-text URLs (://) and MDX glob prose (src/*) must not hide real colors.
+  fs.writeFileSync(
+    path.join(dir, "src", "TextUrl.tsx"),
+    'export const A = () => <p>See https://a.com <Box color="#ff0000" /></p>;\n',
+  );
+  fs.writeFileSync(
+    path.join(dir, "src", "TextUrl.vue"),
+    '<template><p>See http://a.com</p><Box color="#00ff00" /></template>\n',
+  );
+  fs.writeFileSync(
+    path.join(dir, "src", "Guide.mdx"),
+    'Put files in src/* first.\n\n{/* <Box color="#444444" /> */}\n<Box color="#0000ff" />\n',
+  );
+  const prose = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(prose.status, 1, prose.stdout + prose.stderr);
+  assert.match(prose.stdout, /\b5\s+Colors written in code/);
+  assert.match(prose.stdout, /src[\\/]TextUrl\.tsx:1\s+#ff0000/);
+  assert.match(prose.stdout, /src[\\/]TextUrl\.vue:1\s+#00ff00/);
+  assert.match(prose.stdout, /src[\\/]Guide\.mdx:4\s+#0000ff/);
+  assert.doesNotMatch(prose.stdout, /#444444/);
+});
