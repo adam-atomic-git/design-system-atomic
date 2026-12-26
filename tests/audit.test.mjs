@@ -209,4 +209,19 @@ test("colors in commented-out component code are ignored while active colors and
   assert.match(prose.stdout, /src[\\/]TextUrl\.vue:1\s+#00ff00/);
   assert.match(prose.stdout, /src[\\/]Guide\.mdx:4\s+#0000ff/);
   assert.doesNotMatch(prose.stdout, /#444444/);
+
+  // Regex literals containing \/* or \// (and unclosed /*) must not hide real colors.
+  fs.writeFileSync(
+    path.join(dir, "src", "RegexSlashStar.tsx"),
+    'export const u = (p) => p.replace(/\\/*$/, "");\nexport const B = () => <Box color="#ff0000" />;\n',
+  );
+  fs.writeFileSync(
+    path.join(dir, "src", "RegexSlashSlash.tsx"),
+    'export const c = (p) => /^\\/\\//.test(p) ? "#ff0000" : "";\n',
+  );
+  const regexes = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(regexes.status, 1, regexes.stdout + regexes.stderr);
+  assert.match(regexes.stdout, /\b7\s+Colors written in code/);
+  assert.match(regexes.stdout, /src[\\/]RegexSlashStar\.tsx:2\s+#ff0000/);
+  assert.match(regexes.stdout, /src[\\/]RegexSlashSlash\.tsx:1\s+#ff0000/);
 });

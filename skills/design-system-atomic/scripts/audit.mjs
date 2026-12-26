@@ -548,14 +548,19 @@ function stripJsComments(src, mdx = false) {
   }
   while (i < src.length) {
     const c = src[i], n = src[i + 1];
-    if (c === "/" && n === "/" && src[i - 1] !== ":") {
+    if (c === "/" && n === "/" && src[i - 1] !== ":" && src[i - 1] !== "\\") {
       while (i < src.length && src[i] !== "\n") { out += " "; i++; }
-    } else if (c === "/" && n === "*") {
-      out += "  "; i += 2;
-      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) {
-        out += src[i] === "\n" ? "\n" : " "; i++;
+    } else if (c === "/" && n === "*" && src[i - 1] !== "\\") {
+      const end = src.indexOf("*/", i + 2);
+      if (end !== -1) {
+        out += "  "; i += 2;
+        while (i < end) {
+          out += src[i] === "\n" ? "\n" : " "; i++;
+        }
+        out += "  "; i += 2;
+      } else {
+        out += c; i++;
       }
-      if (i < src.length) { out += "  "; i += 2; }
     } else if (c === '"' || (c === "'" && !/\w/.test(src[i - 1] || ""))) {
       const q = c; out += c; i++;
       while (i < src.length && src[i] !== q && src[i] !== "\n") {
