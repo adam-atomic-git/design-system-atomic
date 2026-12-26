@@ -59,6 +59,11 @@ if (cfgPath) {
   catch (e) { console.error(`Cannot read ${cfgPath}: ${e.message}`); process.exit(2); }
   const knownKeys = ["tokens", "ds", "app", "ignore", "themes", "icons", "tailwind", "built"];
   for (const k of Object.keys(cfg)) if (!knownKeys.includes(k)) { console.error(`Unknown key "${k}" in ${cfgPath}. See --help.`); process.exit(2); }
+  for (const k of ["tokens", "ds", "app", "ignore", "themes", "icons"])
+    if (k in cfg && !Array.isArray(cfg[k])) { console.error(`Config key "${k}" in ${cfgPath} must be a list. See --help.`); process.exit(2); }
+  if (Array.isArray(cfg.icons) && cfg.icons.map(Number).some((n) => !Number.isFinite(n) || n < 0)) {
+    console.error(`Config key "icons" in ${cfgPath} must be a list of numbers. See --help.`); process.exit(2);
+  }
   const base = path.dirname(cfgPath);
   for (const k of ["tokens", "ds", "app", "ignore", "themes"]) if (Array.isArray(cfg[k])) args[k] = cfg[k].map((p) => path.resolve(base, p));
   if (Array.isArray(cfg.icons)) args.icons = cfg.icons.map(Number);
