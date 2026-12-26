@@ -100,3 +100,17 @@ test("invalid --max and --icons exit with 2", () => {
     assert.match(r.stderr, new RegExp(`Invalid ${flag}`));
   }
 });
+
+test("named colors in XAML color properties are reported", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tokens.css"), ":root { --ink: #111; }");
+  fs.writeFileSync(path.join(dir, "src", "Page.xaml"), '<Border Background="White" BorderBrush="Red" Foreground="Transparent" Fill="{StaticResource Ink}" Content="White" Text="Red" />');
+  const r = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /2\s+Hardcoded values outside tokens/);
+  assert.match(r.stdout, /White:1/);
+  assert.match(r.stdout, /Red:1/);
+  assert.doesNotMatch(r.stdout, /Transparent/);
+});
