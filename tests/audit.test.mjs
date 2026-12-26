@@ -29,6 +29,22 @@ test("a page using only tokens passes", (t) => {
   assert.deepStrictEqual(run(t, ".a { color: var(--ink); }"), { code: 0, count: 0 });
 });
 
+test("quoted CSS content does not count as raw design values", (t) => {
+  const css = ".a::before { content: \"8px\"; } .a::after { content: '#fff'; }";
+  assert.deepStrictEqual(run(t, css), { code: 0, count: 0 });
+});
+
+test("escaped quotes do not expose the rest of a CSS string", (t) => {
+  const css = '.a::after { content: "say \\"8px\\" #fff"; }';
+  assert.deepStrictEqual(run(t, css), { code: 0, count: 0 });
+});
+
+test("unquoted values alongside strings remain hardcoded", (t) => {
+  const r = runAudit(t, '.a { font: 14px "Inter 8px"; color: #fff; }');
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(r.count, 2);
+});
+
 test("a raw px value fails in strict mode", (t) => {
   assert.deepStrictEqual(run(t, ".a { margin: 8px; }"), { code: 1, count: 1 });
 });
@@ -81,6 +97,30 @@ test("an unknown config key exits with 2", (t) => {
 });
 
 
+test("config list keys written without brackets exit with 2", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tokens.css"), ":root { --ink: #111; }\n");
+  fs.writeFileSync(path.join(dir, "src", "page.css"), ".a { color: var(--ink); }\n");
+  const good = { tokens: ["tokens.css"], ds: [], app: ["src"], ignore: [], themes: [], icons: [16, 20] };
+  for (const k of Object.keys(good)) {
+    fs.writeFileSync(path.join(dir, "ds.config.json"), JSON.stringify({ ...good, [k]: k === "icons" ? 16 : "tokens.css" }));
+    const r = spawnSync(process.execPath, [audit, "--config", "ds.config.json", "--strict"], { cwd: dir, encoding: "utf8" });
+    assert.strictEqual(r.status, 2, k);
+    assert.match(r.stderr, new RegExp(`Config key "${k}" .* must be a list`));
+  }
+  fs.writeFileSync(path.join(dir, "ds.config.json"), JSON.stringify({ ...good, icons: ["abc"] }));
+  const bad = spawnSync(process.execPath, [audit, "--config", "ds.config.json", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(bad.status, 2);
+  assert.match(bad.stderr, /Config key "icons" .* must be a list of numbers/);
+  assert.doesNotMatch(bad.stdout + bad.stderr, /NaN px/);
+  fs.writeFileSync(path.join(dir, "ds.config.json"), JSON.stringify(good));
+  const ok = spawnSync(process.execPath, [audit, "--config", "ds.config.json", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /1 tokens, 0 DS, 1 app CSS/);
+});
+
 test("a .pcss file is scanned", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -113,4 +153,9 @@ test("named colors in XAML color properties are reported", (t) => {
   assert.match(r.stdout, /White:1/);
   assert.match(r.stdout, /Red:1/);
   assert.doesNotMatch(r.stdout, /Transparent/);
+});
+test("color functions accept CSS casing without counting relative colors", (t) => {
+  assert.deepStrictEqual(run(t, ".a { color: RGB(255 0 0); background: HSL(0 100% 50%); }"), { code: 1, count: 2 });
+  assert.deepStrictEqual(run(t, ".a { color: RGB(FROM var(--ink) r g b); background: color(FROM var(--ink) srgb r g b); }"), { code: 0, count: 0 });
+  assert.deepStrictEqual(run(t, ".a { color: CoLoR(display-p3 1 0 0); }"), { code: 1, count: 1 });
 });

@@ -59,6 +59,11 @@ if (cfgPath) {
   catch (e) { console.error(`Cannot read ${cfgPath}: ${e.message}`); process.exit(2); }
   const knownKeys = ["tokens", "ds", "app", "ignore", "themes", "icons", "tailwind", "built"];
   for (const k of Object.keys(cfg)) if (!knownKeys.includes(k)) { console.error(`Unknown key "${k}" in ${cfgPath}. See --help.`); process.exit(2); }
+  for (const k of ["tokens", "ds", "app", "ignore", "themes", "icons"])
+    if (k in cfg && !Array.isArray(cfg[k])) { console.error(`Config key "${k}" in ${cfgPath} must be a list. See --help.`); process.exit(2); }
+  if (Array.isArray(cfg.icons) && cfg.icons.map(Number).some((n) => !Number.isFinite(n) || n < 0)) {
+    console.error(`Config key "icons" in ${cfgPath} must be a list of numbers. See --help.`); process.exit(2);
+  }
   const base = path.dirname(cfgPath);
   for (const k of ["tokens", "ds", "app", "ignore", "themes"]) if (Array.isArray(cfg[k])) args[k] = cfg[k].map((p) => path.resolve(base, p));
   if (Array.isArray(cfg.icons)) args.icons = cfg.icons.map(Number);
@@ -207,12 +212,13 @@ if (args.built) {
 // --- Raw values (outside token files and token definitions).
 const stripVars = (v) => { let s = v, p; do { p = s; s = s.replace(/var\(--[\w-]+(,[^()]*)?\)/g, "T"); } while (s !== p); return s; };
 function rawKinds(prop, value) {
-  const v = stripVars(value), out = [];
+  // Quoted text (including escaped quotes) is content, not a design value.
+  const v = stripVars(value.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, " ")), out = [];
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)px\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)rem\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) out.push(m[0]);
-  for (const m of v.matchAll(/\b(oklch|oklab|rgba?|hsla?|hwb|lab|lch)\(\s*(?!from)[\d.]/g)) out.push(m[1] + "()");
-  for (const m of v.matchAll(/(?<![\w-])color\(\s*(?!from\b)[a-z]/g)) out.push("color()");
+  for (const m of v.matchAll(/\b(oklch|oklab|rgba?|hsla?|hwb|lab|lch)\(\s*(?!from)[\d.]/gi)) out.push(m[1].toLowerCase() + "()");
+  for (const m of v.matchAll(/(?<![\w-])color\(\s*(?!from\b)[a-z]/gi)) out.push("color()");
   if (/^font-weight$/.test(prop) && /^\d+$/.test(v)) out.push("weight " + v);
   if (/^(line-height)$/.test(prop) && /^\d*\.?\d+$/.test(v)) out.push("line-height " + v);
   if (/^(letter-spacing)$/.test(prop) && /em\b/.test(v)) out.push("letter-spacing " + v);
