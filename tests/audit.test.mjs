@@ -81,6 +81,30 @@ test("an unknown config key exits with 2", (t) => {
 });
 
 
+test("config list keys written without brackets exit with 2", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tokens.css"), ":root { --ink: #111; }\n");
+  fs.writeFileSync(path.join(dir, "src", "page.css"), ".a { color: var(--ink); }\n");
+  const good = { tokens: ["tokens.css"], ds: [], app: ["src"], ignore: [], themes: [], icons: [16, 20] };
+  for (const k of Object.keys(good)) {
+    fs.writeFileSync(path.join(dir, "ds.config.json"), JSON.stringify({ ...good, [k]: k === "icons" ? 16 : "tokens.css" }));
+    const r = spawnSync(process.execPath, [audit, "--config", "ds.config.json", "--strict"], { cwd: dir, encoding: "utf8" });
+    assert.strictEqual(r.status, 2, k);
+    assert.match(r.stderr, new RegExp(`Config key "${k}" .* must be a list`));
+  }
+  fs.writeFileSync(path.join(dir, "ds.config.json"), JSON.stringify({ ...good, icons: ["abc"] }));
+  const bad = spawnSync(process.execPath, [audit, "--config", "ds.config.json", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(bad.status, 2);
+  assert.match(bad.stderr, /Config key "icons" .* must be a list of numbers/);
+  assert.doesNotMatch(bad.stdout + bad.stderr, /NaN px/);
+  fs.writeFileSync(path.join(dir, "ds.config.json"), JSON.stringify(good));
+  const ok = spawnSync(process.execPath, [audit, "--config", "ds.config.json", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /1 tokens, 0 DS, 1 app CSS/);
+});
+
 test("a .pcss file is scanned", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
