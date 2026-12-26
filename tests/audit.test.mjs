@@ -100,3 +100,9 @@ test("invalid --max and --icons exit with 2", () => {
     assert.match(r.stderr, new RegExp(`Invalid ${flag}`));
   }
 });
+
+test("color functions accept CSS casing without counting relative colors", (t) => {
+  assert.deepStrictEqual(run(t, ".a { color: RGB(255 0 0); background: HSL(0 100% 50%); }"), { code: 1, count: 2 });
+  assert.deepStrictEqual(run(t, ".a { color: RGB(FROM var(--ink) r g b); background: color(FROM var(--ink) srgb r g b); }"), { code: 0, count: 0 });
+  assert.deepStrictEqual(run(t, ".a { color: CoLoR(display-p3 1 0 0); }"), { code: 1, count: 1 });
+});

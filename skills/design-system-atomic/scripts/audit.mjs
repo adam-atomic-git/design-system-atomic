@@ -211,8 +211,8 @@ function rawKinds(prop, value) {
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)px\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)rem\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) out.push(m[0]);
-  for (const m of v.matchAll(/\b(oklch|oklab|rgba?|hsla?|hwb|lab|lch)\(\s*(?!from)[\d.]/g)) out.push(m[1] + "()");
-  for (const m of v.matchAll(/(?<![\w-])color\(\s*(?!from\b)[a-z]/g)) out.push("color()");
+  for (const m of v.matchAll(/\b(oklch|oklab|rgba?|hsla?|hwb|lab|lch)\(\s*(?!from)[\d.]/gi)) out.push(m[1].toLowerCase() + "()");
+  for (const m of v.matchAll(/(?<![\w-])color\(\s*(?!from\b)[a-z]/gi)) out.push("color()");
   if (/^font-weight$/.test(prop) && /^\d+$/.test(v)) out.push("weight " + v);
   if (/^(line-height)$/.test(prop) && /^\d*\.?\d+$/.test(v)) out.push("line-height " + v);
   if (/^(letter-spacing)$/.test(prop) && /em\b/.test(v)) out.push("letter-spacing " + v);
