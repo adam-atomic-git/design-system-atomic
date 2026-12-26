@@ -100,3 +100,13 @@ test("invalid --max and --icons exit with 2", () => {
     assert.match(r.stderr, new RegExp(`Invalid ${flag}`));
   }
 });
+
+test("rem tracking is review-only while em and px remain blocking", (t) => {
+  const rem = runAudit(t, ".a { letter-spacing: 0.1rem; }");
+  assert.strictEqual(rem.count, 0);
+  assert.strictEqual(rem.code, 0);
+  assert.match(rem.stdout, /rem/);
+  assert.deepStrictEqual(run(t, ".a { letter-spacing: 0.1em; }"), { code: 1, count: 1 });
+  assert.deepStrictEqual(run(t, ".a { letter-spacing: -0.1em; }"), { code: 1, count: 1 });
+  assert.deepStrictEqual(run(t, ".a { letter-spacing: 2px; }"), { code: 1, count: 1 });
+});
