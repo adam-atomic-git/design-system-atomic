@@ -29,6 +29,22 @@ test("a page using only tokens passes", (t) => {
   assert.deepStrictEqual(run(t, ".a { color: var(--ink); }"), { code: 0, count: 0 });
 });
 
+test("quoted CSS content does not count as raw design values", (t) => {
+  const css = ".a::before { content: \"8px\"; } .a::after { content: '#fff'; }";
+  assert.deepStrictEqual(run(t, css), { code: 0, count: 0 });
+});
+
+test("escaped quotes do not expose the rest of a CSS string", (t) => {
+  const css = '.a::after { content: "say \\"8px\\" #fff"; }';
+  assert.deepStrictEqual(run(t, css), { code: 0, count: 0 });
+});
+
+test("unquoted values alongside strings remain hardcoded", (t) => {
+  const r = runAudit(t, '.a { font: 14px "Inter 8px"; color: #fff; }');
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(r.count, 2);
+});
+
 test("a raw px value fails in strict mode", (t) => {
   assert.deepStrictEqual(run(t, ".a { margin: 8px; }"), { code: 1, count: 1 });
 });
