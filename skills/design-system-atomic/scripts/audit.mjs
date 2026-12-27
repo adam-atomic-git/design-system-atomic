@@ -36,7 +36,9 @@ if (process.argv.some((a) => a === "--help" || a === "-h")) {
 const args = { tokens: [], ds: [], app: [], ignore: [], themes: [], md: false, max: 15, icons: [16, 20], strict: false, tailwind: undefined, config: null, built: false };
 {
   let k = null;
+  const needsValue = ["max", "icons", "config"];
   for (const a of process.argv.slice(2)) {
+    if (a.startsWith("--") && needsValue.includes(k)) { console.error(`Missing value for --${k}. See --help.`); process.exit(2); }
     if (a === "--md") { args.md = true; k = null; }
     else if (a === "--strict") { args.strict = true; k = null; }
     else if (a === "--built") { args.built = true; k = null; }
@@ -50,6 +52,7 @@ const args = { tokens: [], ds: [], app: [], ignore: [], themes: [], md: false, m
     else if (k === "config") { args.config = path.resolve(a); k = null; }
     else if (k && Array.isArray(cli[k])) cli[k].push(path.resolve(a));
   }
+  if (needsValue.includes(k)) { console.error(`Missing value for --${k}. See --help.`); process.exit(2); }
 }
 let source = "command line";
 const cfgPath = args.config || (fs.existsSync("ds.config.json") ? path.resolve("ds.config.json") : null);

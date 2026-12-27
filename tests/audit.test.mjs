@@ -141,6 +141,17 @@ test("invalid --max and --icons exit with 2", () => {
   }
 });
 
+test("--max, --icons and --config with no value exit with 2", () => {
+  for (const flag of ["--max", "--icons", "--config"]) {
+    for (const args of [[flag], [flag, "--strict"]]) {
+      const r = spawnSync(process.execPath, [audit, ...args], { encoding: "utf8" });
+      assert.strictEqual(r.status, 2, args.join(" "));
+      assert.match(r.stderr, new RegExp(`Missing value for ${flag}`));
+      assert.match(r.stderr, /--help/);
+    }
+  }
+});
+
 test("color functions accept CSS casing without counting relative colors", (t) => {
   assert.deepStrictEqual(run(t, ".a { color: RGB(255 0 0); background: HSL(0 100% 50%); }"), { code: 1, count: 2 });
   assert.deepStrictEqual(run(t, ".a { color: RGB(FROM var(--ink) r g b); background: color(FROM var(--ink) srgb r g b); }"), { code: 0, count: 0 });
