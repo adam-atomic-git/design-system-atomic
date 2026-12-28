@@ -146,3 +146,46 @@ test("color functions accept CSS casing without counting relative colors", (t) =
   assert.deepStrictEqual(run(t, ".a { color: RGB(FROM var(--ink) r g b); background: color(FROM var(--ink) srgb r g b); }"), { code: 0, count: 0 });
   assert.deepStrictEqual(run(t, ".a { color: CoLoR(display-p3 1 0 0); }"), { code: 1, count: 1 });
 });
+
+test("colors in commented-out component code are ignored while active colors and line numbers stay accurate", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tokens.css"), ":root { --ink: #111; }\n");
+  fs.writeFileSync(
+    path.join(dir, "src", "CommentedOnly.tsx"),
+    [
+      '// const old = "#ff0000";',
+      '{/* <Box color="#ff0000" /> */}',
+      "/*",
+      '  const multi = "#00ff00";',
+      '  const fn = "rgb(1, 2, 3)";',
+      "*/",
+      "{/*",
+      '  <Card bg="#0000ff" />',
+      "*/}",
+      'export const Clean = () => <p>Don\'t use // "#abcdef"</p>;',
+    ].join("\n") + "\n",
+  );
+  const clean = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(clean.status, 0, clean.stdout + clean.stderr);
+  assert.match(clean.stdout, /\b0\s+Colors written in code/);
+
+  fs.writeFileSync(
+    path.join(dir, "src", "Mixed.tsx"),
+    [
+      "/*",
+      '  ignored line 2 "#111111"',
+      '  ignored line 3 "#222222"',
+      "*/",
+      'export const a = "#ff0000"; // brand "#333333"',
+      'export const url = "https://a.com"; export const b = "#00ff00";',
+    ].join("\n") + "\n",
+  );
+  const mixed = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  assert.strictEqual(mixed.status, 1, mixed.stdout + mixed.stderr);
+  assert.match(mixed.stdout, /\b2\s+Colors written in code/);
+  assert.match(mixed.stdout, /src[\\/]Mixed\.tsx:5\s+#ff0000/);
+  assert.match(mixed.stdout, /src[\\/]Mixed\.tsx:6\s+#00ff00/);
+  assert.doesNotMatch(mixed.stdout, /#111111|#222222|#333333/);
+});
