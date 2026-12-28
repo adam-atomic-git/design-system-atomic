@@ -45,6 +45,18 @@ test("unquoted values alongside strings remain hardcoded", (t) => {
   assert.strictEqual(r.count, 2);
 });
 
+test("SVG URL fragments are references, even when they look like hex colors", (t) => {
+  const css = '.a { fill: url(#fade); filter: url("sprite.svg#add"); stroke: URL(sprite.svg#abc); }';
+  assert.deepStrictEqual(run(t, css), { code: 0, count: 0 });
+});
+
+test("a color beside a URL still fails in strict mode", (t) => {
+  const r = runAudit(t, ".a { background: url(#fade) #fff; }");
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(r.count, 1);
+  assert.match(r.stdout, /background\s+#fff/);
+});
+
 test("a raw px value fails in strict mode", (t) => {
   assert.deepStrictEqual(run(t, ".a { margin: 8px; }"), { code: 1, count: 1 });
 });

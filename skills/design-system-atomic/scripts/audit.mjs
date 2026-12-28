@@ -213,7 +213,9 @@ if (args.built) {
 const stripVars = (v) => { let s = v, p; do { p = s; s = s.replace(/var\(--[\w-]+(,[^()]*)?\)/g, "T"); } while (s !== p); return s; };
 function rawKinds(prop, value) {
   // Quoted text (including escaped quotes) is content, not a design value.
-  const v = stripVars(value.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, " ")), out = [];
+  const unquoted = value.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, " ");
+  // Ignore URL fragments such as #fade, keeping any fallback color after the URL.
+  const v = stripVars(unquoted.replace(/(?<![\w-])url\((?:\\[\s\S]|[^()\\])*\)/gi, " ")), out = [];
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)px\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/(?<![\w.-])(-?\d*\.?\d+)rem\b/gi)) if (+m[1] !== 0) out.push(m[0].toLowerCase());
   for (const m of v.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) out.push(m[0]);
