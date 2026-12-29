@@ -153,6 +153,33 @@ test("invalid --max and --icons exit with 2", () => {
   }
 });
 
+// Runs the audit on one component and returns the colors it lists as written in code.
+function codeColors(t, tsx) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "audit-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "src"));
+  fs.writeFileSync(path.join(dir, "tokens.css"), ":root { --ink: #111; }\n");
+  fs.writeFileSync(path.join(dir, "src", "A.tsx"), tsx);
+  const r = spawnSync(process.execPath, [audit, "--tokens", "tokens.css", "--app", "src", "--strict"], { cwd: dir, encoding: "utf8" });
+  const count = r.stdout.match(/(\d+)\s+Colors written in code/);
+  return { code: r.status, count: count && Number(count[1]), stdout: r.stdout };
+}
+
+test("lab(), lch() and color() in a component are reported", (t) => {
+  const r = codeColors(t, 'export const A = () => <Box color="lch(50% 40 20)" bg="lab(50% -40 20 / 0.5)" edge="color(display-p3 1 0 0)" />;\n');
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(r.count, 3, r.stdout);
+  assert.match(r.stdout, /src\/A\.tsx:1\s+color\(display-p3 1 0 0\)/);
+
+  assert.strictEqual(codeColors(t, 'const a = ["COLOR(display-p3 1 0 0)", "LAB(none 40 20)", "Lch(.5 40 20)"];\n').count, 3);
+});
+
+test("text that only looks like lab(), lch() or color() in a component is not reported", (t) => {
+  const r = codeColors(t, 'const a = ["my-color(1)", "Color(s)", "color(red)", "Lab(s)", "lab(from var(--ink) l a b)", "color(from var(--ink) srgb r g b)"];\n');
+  assert.strictEqual(r.count, 0, r.stdout);
+  assert.strictEqual(r.code, 0);
+});
+
 test("--max, --icons and --config with no value exit with 2", () => {
   for (const flag of ["--max", "--icons", "--config"]) {
     for (const args of [[flag], [flag, "--strict"]]) {
