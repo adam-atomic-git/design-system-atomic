@@ -169,7 +169,7 @@ test("lab(), lch() and color() in a component are reported", (t) => {
   const r = codeColors(t, 'export const A = () => <Box color="lch(50% 40 20)" bg="lab(50% -40 20 / 0.5)" edge="color(display-p3 1 0 0)" />;\n');
   assert.strictEqual(r.code, 1);
   assert.strictEqual(r.count, 3, r.stdout);
-  assert.match(r.stdout, /src\/A\.tsx:1\s+color\(display-p3 1 0 0\)/);
+  assert.match(r.stdout, /src[\\/]A\.tsx:1\s+color\(display-p3 1 0 0\)/);
 
   assert.strictEqual(codeColors(t, 'const a = ["COLOR(display-p3 1 0 0)", "LAB(none 40 20)", "Lch(.5 40 20)"];\n').count, 3);
 });
